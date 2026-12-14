@@ -1,0 +1,58 @@
+
+name: OFAM Bible Champions APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract Android project
+        run: |
+          mkdir -p /tmp/ofam
+          FOUND=false
+          for z in *.zip; do
+            [ -f "$z" ] || continue
+            rm -rf /tmp/ofam/*
+            unzip -q "$z" -d /tmp/ofam
+            if find /tmp/ofam -name settings.gradle -o -name settings.gradle.kts | grep -q .; then
+              FOUND=true
+              break
+            fi
+          done
+          if [ "$FOUND" != true ]; then
+            echo "Android project ZIP not found"
+            exit 1
+          fi
+          ROOT=$(dirname "$(find /tmp/ofam -name settings.gradle -o -name settings.gradle.kts | head -1)")
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OFAM-Bible-Champions-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
